@@ -1,8 +1,3 @@
-const request = require('supertest');
-const { app, server } = require('../server'); // Import express app
-const roomService = require('../roomService');
-
-// Mock Redis Client
 const mockRedis = {
     connect: jest.fn(),
     set: jest.fn(),
@@ -14,10 +9,17 @@ jest.mock('redis', () => ({
     createClient: () => mockRedis
 }));
 
+const request = require('supertest');
+const { app, server } = require('../server');
+const roomService = require('../roomService');
+
 describe('Room Service & API', () => {
-    
     afterAll((done) => {
-        server.close(done);
+        if (server.listening) {
+            server.close(done);
+        } else {
+            done();
+        }
     });
 
     beforeEach(() => {
@@ -30,7 +32,6 @@ describe('Room Service & API', () => {
     });
 
     test('POST /create-room success', async () => {
-        // Mock Redis SET to return OK (success)
         mockRedis.set.mockResolvedValue('OK');
 
         const res = await request(app)
@@ -44,7 +45,6 @@ describe('Room Service & API', () => {
     });
 
     test('POST /create-room handles collision and retries', async () => {
-        // Mock Redis SET to return null first (collision), then OK
         mockRedis.set
             .mockResolvedValueOnce(null)
             .mockResolvedValueOnce('OK');
@@ -54,7 +54,7 @@ describe('Room Service & API', () => {
             .send({ hostId: 'test-host' });
 
         expect(res.statusCode).toBe(200);
-        expect(mockRedis.set).toHaveBeenCalledTimes(2); // Retried once
+        expect(mockRedis.set).toHaveBeenCalledTimes(2);
     });
 
     test('POST /join-room success', async () => {
