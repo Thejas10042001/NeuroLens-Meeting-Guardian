@@ -45,12 +45,16 @@ describe('Room Service & API', () => {
         expect(mockRedis.set).toHaveBeenCalledTimes(1);
     });
 
-    test('POST /create-room rejects a non-string host ID', async () => {
-        const res = await request(app)
+    test('POST /create-room rejects non-string and blank host IDs', async () => {
+        const invalidType = await request(app)
             .post('/api/create-room')
             .send({ hostId: { id: 'test-host' } });
+        const blankValue = await request(app)
+            .post('/api/create-room')
+            .send({ hostId: '   ' });
 
-        expect(res.statusCode).toBe(400);
+        expect(invalidType.statusCode).toBe(400);
+        expect(blankValue.statusCode).toBe(400);
         expect(mockRedis.set).not.toHaveBeenCalled();
     });
 
@@ -100,9 +104,13 @@ describe('Room Service & API', () => {
         const invalidUser = await request(app)
             .post('/api/join-room')
             .send({ code: 'ABC12', userId: { id: 'u1' } });
+        const invalidCode = await request(app)
+            .post('/api/join-room')
+            .send({ code: 12345, userId: 'u1' });
 
         expect(missingUser.statusCode).toBe(400);
         expect(invalidUser.statusCode).toBe(400);
+        expect(invalidCode.statusCode).toBe(400);
         expect(mockRedis.eval).not.toHaveBeenCalled();
     });
 });
