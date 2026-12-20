@@ -120,8 +120,20 @@ const CognitiveChart: React.FC<CognitiveChartProps> = ({ data, dataKey, color, n
                         borderColor: '#4A5568',
                         color: '#E2E8F0',
                     }}
-                    labelFormatter={(unixTime) => new Date(unixTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' })}
-                    formatter={(value: number) => value.toFixed(1)}
+                    labelFormatter={(value) => {
+                        if (value == null) return '';
+                        const timestamp = Number(value);
+                        return Number.isFinite(timestamp)
+                            ? new Date(timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' })
+                            : String(value);
+                    }}
+                    formatter={(value) => {
+                        if (value == null) return '';
+                        const numericValue = Number(value);
+                        return Number.isFinite(numericValue)
+                            ? numericValue.toFixed(1)
+                            : String(value);
+                    }}
                 />
                  <Legend verticalAlign="top" height={36}/>
                 <Line type="monotone" dataKey={dataKey} name={name} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 6 }} isAnimationActive={false}/>
