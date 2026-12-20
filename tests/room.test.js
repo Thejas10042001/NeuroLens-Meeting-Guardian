@@ -1,8 +1,3 @@
-const request = require('supertest');
-const { app, server } = require('../server');
-const roomService = require('../roomService');
-
-// Mock Redis Client
 const mockRedis = {
     connect: jest.fn(),
     set: jest.fn(),
@@ -14,6 +9,10 @@ const mockRedis = {
 jest.mock('redis', () => ({
     createClient: () => mockRedis
 }));
+
+const request = require('supertest');
+const { app, server } = require('../server');
+const roomService = require('../roomService');
 
 describe('Room Service & API', () => {
     afterAll((done) => {
