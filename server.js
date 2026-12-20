@@ -51,9 +51,11 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.post('/api/create-room', async (req, res) => {
     try {
         const { hostId, meta } = req.body;
-        if (!hostId) return res.status(400).json({ error: 'hostId is required' });
+        if (typeof hostId !== 'string' || !hostId.trim()) {
+            return res.status(400).json({ error: 'hostId is required' });
+        }
 
-        const result = await roomService.createRoom(redisClient, hostId, meta);
+        const result = await roomService.createRoom(redisClient, hostId.trim(), meta);
 
         if (!result) {
             return res.status(503).json({ error: 'Failed to generate unique room code. Please try again.' });
@@ -75,11 +77,12 @@ app.post('/api/create-room', async (req, res) => {
 app.post('/api/join-room', rateLimit.check, async (req, res) => {
     try {
         const { code, userId } = req.body;
-        if (!code || !userId) {
+        if (typeof code !== 'string' || !code.trim() ||
+            typeof userId !== 'string' || !userId.trim()) {
             return res.status(400).json({ error: 'Code and userId are required' });
         }
 
-        const roomData = await roomService.addParticipant(redisClient, code, userId);
+        const roomData = await roomService.addParticipant(redisClient, code.trim(), userId.trim());
 
         if (!roomData) {
             return res.status(404).json({ error: 'Room not found or expired' });
@@ -98,18 +101,17 @@ io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
     socket.on('join-room', (code) => {
-        socket.join(code);
+        if (typeof code !== 'string' || !code.trim()) return;
+        socket.join(code.trim().toUpperCase());
         console.log(`Socket ${socket.id} joined room ${code}`);
     });
 
     socket.on('signal', (data) => {
-        if (!data || typeof data !== 'object' || typeof data.room !== 'string') {
+        if (!data || typeof data !== 'object' || typeof data.room !== 'string' || !data.room.trim()) {
             return;
         }
         const { room, ...msg } = data;
-        if (room) {
-            socket.to(room).emit('signal', msg);
-        }
+        socket.to(room.trim().toUpperCase()).emit('signal', msg);
     });
 
     socket.on('disconnect', () => {
