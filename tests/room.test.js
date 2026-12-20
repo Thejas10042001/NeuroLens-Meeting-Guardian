@@ -17,7 +17,11 @@ jest.mock('redis', () => ({
 
 describe('Room Service & API', () => {
     afterAll((done) => {
-        server.close(done);
+        if (server.listening) {
+            server.close(done);
+        } else {
+            done();
+        }
     });
 
     beforeEach(() => {
@@ -40,6 +44,15 @@ describe('Room Service & API', () => {
         expect(res.body).toHaveProperty('code');
         expect(res.body.code.length).toBe(5);
         expect(mockRedis.set).toHaveBeenCalledTimes(1);
+    });
+
+    test('POST /create-room rejects a non-string host ID', async () => {
+        const res = await request(app)
+            .post('/api/create-room')
+            .send({ hostId: { id: 'test-host' } });
+
+        expect(res.statusCode).toBe(400);
+        expect(mockRedis.set).not.toHaveBeenCalled();
     });
 
     test('POST /create-room handles collision and retries', async () => {
@@ -81,12 +94,16 @@ describe('Room Service & API', () => {
         expect(res.statusCode).toBe(404);
     });
 
-    test('POST /join-room validates required fields', async () => {
-        const res = await request(app)
+    test('POST /join-room validates required fields and types', async () => {
+        const missingUser = await request(app)
             .post('/api/join-room')
             .send({ code: 'ABC12' });
+        const invalidUser = await request(app)
+            .post('/api/join-room')
+            .send({ code: 'ABC12', userId: { id: 'u1' } });
 
-        expect(res.statusCode).toBe(400);
+        expect(missingUser.statusCode).toBe(400);
+        expect(invalidUser.statusCode).toBe(400);
         expect(mockRedis.eval).not.toHaveBeenCalled();
     });
 });
