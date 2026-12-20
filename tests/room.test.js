@@ -2,6 +2,17 @@ const mockRedis = {
     connect: jest.fn(),
     set: jest.fn(),
     get: jest.fn(),
+    eval: jest.fn(async (_script, { keys, arguments: args }) => {
+        const data = await mockRedis.get(keys[0]);
+        if (!data) return null;
+
+        const room = JSON.parse(data);
+        room.participants = Array.isArray(room.participants) ? room.participants : [];
+        if (!room.participants.includes(args[0])) {
+            room.participants.push(args[0]);
+        }
+        return JSON.stringify(room);
+    }),
     on: jest.fn()
 };
 

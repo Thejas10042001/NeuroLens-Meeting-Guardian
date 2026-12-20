@@ -16,11 +16,11 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
-        origin: ["http://localhost:5173", "http://127.0.0.1:5173"], // Explicitly allow frontend origins
+        origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
         methods: ["GET", "POST"],
         credentials: true
     },
-    transports: ['polling', 'websocket'] // Allow both
+    transports: ['polling', 'websocket']
 });
 
 // Redis Client
@@ -28,7 +28,6 @@ const redisClient = createClient({ url: REDIS_URL });
 redisClient.on('error', (err) => console.error('Redis Client Error', err));
 
 (async () => {
-    // Connect to Redis before starting server
     if (process.env.NODE_ENV !== 'test') {
         try {
             await redisClient.connect();
@@ -52,10 +51,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.post('/api/create-room', async (req, res) => {
     try {
         const { hostId, meta } = req.body;
-        if (!hostId) return res.status(400).json({ error: 'hostId is required' });
+        if (typeof hostId !== 'string' || !hostId.trim()) {
+            return res.status(400).json({ error: 'hostId is required' });
+        }
 
-        const result = await roomService.createRoom(redisClient, hostId, meta);
-        
+        const result = await roomService.createRoom(redisClient, hostId.trim(), meta);
+
         if (!result) {
             return res.status(503).json({ error: 'Failed to generate unique room code. Please try again.' });
         }
@@ -70,15 +71,18 @@ app.post('/api/create-room', async (req, res) => {
 /**
  * POST /join-room
  * Body: { code: string, userId: string }
- * Returns: { room: object }
- * Protected by Rate Limiter
+ * Returns: { room: object } with the participant persisted in Redis.
+ * Protected by Rate Limiter.
  */
 app.post('/api/join-room', rateLimit.check, async (req, res) => {
     try {
         const { code, userId } = req.body;
-        if (!code || !userId) return res.status(400).json({ error: 'Code and userId are required' });
+        if (typeof code !== 'string' || !code.trim() ||
+            typeof userId !== 'string' || !userId.trim()) {
+            return res.status(400).json({ error: 'Code and userId are required' });
+        }
 
-        const roomData = await roomService.getRoom(redisClient, code);
+        const roomData = await roomService.addParticipant(redisClient, code.trim(), userId.trim());
 
         if (!roomData) {
             return res.status(404).json({ error: 'Room not found or expired' });
@@ -96,21 +100,18 @@ app.post('/api/join-room', rateLimit.check, async (req, res) => {
 io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
-    // Generic Room Joiner
     socket.on('join-room', (code) => {
-        socket.join(code);
+        if (typeof code !== 'string' || !code.trim()) return;
+        socket.join(code.trim().toUpperCase());
         console.log(`Socket ${socket.id} joined room ${code}`);
     });
 
-    // WebRTC Signaling Relay
-    // Clients send { room: 'ABCDE', type: 'offer', ... }
-    // Server forwards to everyone else in 'ABCDE'
     socket.on('signal', (data) => {
-        const { room, ...msg } = data;
-        if (room) {
-            // Broadcast to everyone in the room EXCEPT the sender
-            socket.to(room).emit('signal', msg);
+        if (!data || typeof data !== 'object' || typeof data.room !== 'string' || !data.room.trim()) {
+            return;
         }
+        const { room, ...msg } = data;
+        socket.to(room.trim().toUpperCase()).emit('signal', msg);
     });
 
     socket.on('disconnect', () => {
@@ -125,5 +126,4 @@ if (process.env.NODE_ENV !== 'test') {
     });
 }
 
-// Export for testing
 module.exports = { app, redisClient, server };
