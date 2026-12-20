@@ -1,44 +1,101 @@
-# Node.js Meeting Room System
+# NeuroLens AI — Meeting Guardian
 
-A "Meeting Room Code" system using Node.js, Express, Socket.io, and Redis.
+NeuroLens AI is a browser-based meeting experience with a React/TypeScript interface and a Node.js meeting-room service. The interface includes a dashboard and a meeting view; the server provides room-code APIs and Socket.IO signaling for real-time clients.
 
-## Prerequisites
+> **Prototype status:** Treat this repository as a development prototype, not a validated cognitive-assessment or production meeting platform. The cognitive model in `components/cognitiveModel.ts` uses simulated inputs and heuristic calculations. Its attention, stress, and curiosity values are not medical, psychological, or objectively validated measurements.
 
-1.  **Node.js** (v14+)
-2.  **Redis** running on default port `6379`.
+## Repository layout
 
-## Installation
+- `App.tsx`, `index.tsx`, `components/` — React/TypeScript user interface.
+- `components/cognitiveModel.ts` — heuristic cognitive-metric model.
+- `server.js`, `roomService.js` — Express API, Redis-backed room creation/retrieval, and Socket.IO signaling.
+- `rateLimit.js` — in-process rate limiter for the join-room endpoint.
+- `tests/room.test.js` — Jest tests for room-code generation and room API behavior.
+- `vite.config.ts` — Vite development-server proxy for `/api` and `/socket.io`.
+
+## Backend setup
+
+### Requirements
+
+- Node.js (use a currently supported LTS release).
+- Redis, reachable at `redis://localhost:6379` by default.
+
+### Install and run
+
+The root `package.json` currently defines the backend dependencies and scripts:
 
 ```bash
 npm install
+npm start
 ```
 
-## Running the App
+Set `REDIS_URL` if Redis is not running at the default address, and `PORT` to override the default server port (3000). The server attempts to connect to Redis before accepting room operations; make sure Redis is available before testing the API.
 
-1.  Start Redis Server.
-2.  Start the backend:
-    ```bash
-    npm start
-    ```
-3.  Open browser to `http://localhost:3000`.
+### Backend tests
 
-## Testing
-
-Run unit tests (mocks Redis, so no running instance required for tests):
 ```bash
 npm test
 ```
 
-## Scaling Note
+The Jest tests mock the Redis client. They do not verify behavior against a live Redis instance, browser media devices, or end-to-end WebRTC sessions.
 
-To scale this application across multiple servers/instances (e.g., using PM2 cluster mode or Kubernetes):
+## Frontend development status
 
-1.  **Socket.io Adapter**: You must use `@socket.io/redis-adapter`. This allows socket events to be broadcast across all server instances. Without this, a user connected to Server A won't see messages from a user on Server B in the same room.
-    ```javascript
-    const { createAdapter } = require('@socket.io/redis-adapter');
-    const pubClient = createClient({ url: 'redis://localhost:6379' });
-    const subClient = pubClient.duplicate();
-    io.adapter(createAdapter(pubClient, subClient));
-    ```
+The repository contains a Vite configuration and React/TypeScript entry points. However, the checked-in root `package.json` currently declares only the backend scripts and dependencies; it does not declare the Vite, React, TypeScript, or frontend build scripts needed for a reproducible frontend install. The HTML entry point also contains an import map that loads browser dependencies from a CDN.
 
-2.  **Rate Limiting**: The current `rateLimit.js` stores counts in local process memory (`Map`). In a cluster, limits would apply *per server*. Move this logic to Redis (increment keys with TTL) for a unified rate limiter.
+Consequently, the frontend setup is not yet reproducible from the root package manifest alone. Before treating the UI as a production build, add and pin the frontend toolchain/dependencies and document a verified frontend install, development, and build workflow.
+
+## HTTP API
+
+### Create a room
+
+`POST /api/create-room`
+
+Example request:
+
+```json
+{
+  "hostId": "example-host"
+}
+```
+
+A successful response contains a five-character room code and an expiry duration. Room creation uses Redis `SET` with `NX` and an expiry to avoid overwriting an existing code.
+
+### Join / look up a room
+
+`POST /api/join-room`
+
+Example request:
+
+```json
+{
+  "code": "ABCDE",
+  "userId": "example-user"
+}
+```
+
+The endpoint returns the stored room when it exists, or a not-found response when it does not. The current implementation looks up the room; it does not yet add the supplied user to the participant list.
+
+## Socket.IO events
+
+The server currently supports:
+
+- Client `join-room` with a room code to join a Socket.IO room.
+- Client `signal` with a `room` property and signaling payload; the server relays the payload to the other sockets in that room.
+- Standard connection and disconnect events.
+
+The signaling relay is a prototype transport layer. Do not expose it to untrusted networks without adding authentication, room-membership authorization, payload validation, and appropriate origin controls.
+
+## Important limitations before production
+
+- The cognitive metrics are heuristic and depend on simulated inputs; do not present them as reliable assessments of a person's mental state.
+- The room lookup endpoint currently does not persist a joining participant.
+- Socket.IO room joining and signaling are not authenticated or authorized by the server.
+- The rate limiter uses process-local memory, so limits are not shared across multiple server instances.
+- Multi-instance Socket.IO deployments need a shared adapter (for example, the Socket.IO Redis adapter) and a distributed rate limiter.
+- The frontend dependency manifest and verified frontend scripts are incomplete, as described above.
+- Browser camera/microphone access requires explicit user permission and a secure context (HTTPS or localhost). Explain clearly what is captured, why it is needed, and whether any media or derived data leaves the device.
+
+## Privacy and responsible use
+
+Request camera or microphone access only when the user starts a feature that needs it. Provide a clear stop control, avoid collecting more data than necessary, and do not infer health, emotion, performance, or employment decisions from the prototype's heuristic scores. Do not commit credentials, tokens, personal data, or real user recordings to the repository.
