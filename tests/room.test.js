@@ -1,5 +1,5 @@
 const request = require('supertest');
-const { app, server } = require('../server'); // Import express app
+const { app, server } = require('../server');
 const roomService = require('../roomService');
 
 // Mock Redis Client
@@ -7,6 +7,7 @@ const mockRedis = {
     connect: jest.fn(),
     set: jest.fn(),
     get: jest.fn(),
+    eval: jest.fn(),
     on: jest.fn()
 };
 
@@ -15,7 +16,6 @@ jest.mock('redis', () => ({
 }));
 
 describe('Room Service & API', () => {
-    
     afterAll((done) => {
         server.close(done);
     });
@@ -30,7 +30,6 @@ describe('Room Service & API', () => {
     });
 
     test('POST /create-room success', async () => {
-        // Mock Redis SET to return OK (success)
         mockRedis.set.mockResolvedValue('OK');
 
         const res = await request(app)
@@ -44,7 +43,6 @@ describe('Room Service & API', () => {
     });
 
     test('POST /create-room handles collision and retries', async () => {
-        // Mock Redis SET to return null first (collision), then OK
         mockRedis.set
             .mockResolvedValueOnce(null)
             .mockResolvedValueOnce('OK');
@@ -54,28 +52,41 @@ describe('Room Service & API', () => {
             .send({ hostId: 'test-host' });
 
         expect(res.statusCode).toBe(200);
-        expect(mockRedis.set).toHaveBeenCalledTimes(2); // Retried once
+        expect(mockRedis.set).toHaveBeenCalledTimes(2);
     });
 
-    test('POST /join-room success', async () => {
-        const mockRoom = JSON.stringify({ hostId: 'h1', participants: [] });
-        mockRedis.get.mockResolvedValue(mockRoom);
+    test('POST /join-room persists the participant and returns the updated room', async () => {
+        const updatedRoom = { hostId: 'h1', participants: ['u1'] };
+        mockRedis.eval.mockResolvedValue(JSON.stringify(updatedRoom));
 
         const res = await request(app)
             .post('/api/join-room')
-            .send({ code: 'ABC12', userId: 'u1' });
+            .send({ code: 'abc12', userId: 'u1' });
 
         expect(res.statusCode).toBe(200);
-        expect(res.body.room.hostId).toBe('h1');
+        expect(res.body.room).toEqual(updatedRoom);
+        expect(mockRedis.eval).toHaveBeenCalledWith(
+            expect.stringContaining('PTTL'),
+            { keys: ['room:ABC12'], arguments: ['u1'] }
+        );
     });
 
-    test('POST /join-room not found', async () => {
-        mockRedis.get.mockResolvedValue(null);
+    test('POST /join-room returns 404 when the room does not exist', async () => {
+        mockRedis.eval.mockResolvedValue(null);
 
         const res = await request(app)
             .post('/api/join-room')
             .send({ code: 'INVALID', userId: 'u1' });
 
         expect(res.statusCode).toBe(404);
+    });
+
+    test('POST /join-room validates required fields', async () => {
+        const res = await request(app)
+            .post('/api/join-room')
+            .send({ code: 'ABC12' });
+
+        expect(res.statusCode).toBe(400);
+        expect(mockRedis.eval).not.toHaveBeenCalled();
     });
 });
