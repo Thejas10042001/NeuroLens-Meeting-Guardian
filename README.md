@@ -22,7 +22,7 @@ NeuroLens AI is a browser-based meeting experience with a React/TypeScript inter
 
 ### Install and run
 
-The root `package.json` currently defines the backend dependencies and scripts:
+The root `package.json` defines the backend dependencies and scripts:
 
 ```bash
 npm install
@@ -39,11 +39,33 @@ npm test
 
 The Jest tests mock the Redis client. They do not verify behavior against a live Redis instance, browser media devices, or end-to-end WebRTC sessions.
 
-## Frontend development status
+## Frontend setup
 
-The repository contains a Vite configuration and React/TypeScript entry points. However, the checked-in root `package.json` currently declares only the backend scripts and dependencies; it does not declare the Vite, React, TypeScript, or frontend build scripts needed for a reproducible frontend install. The HTML entry point also contains an import map that loads browser dependencies from a CDN.
+The root `package.json` declares the React, React DOM, Recharts, Socket.IO client, TypeScript, and Vite toolchain.
 
-Consequently, the frontend setup is not yet reproducible from the root package manifest alone. Before treating the UI as a production build, add and pin the frontend toolchain/dependencies and document a verified frontend install, development, and build workflow.
+Install dependencies and start the Vite development server:
+
+```bash
+npm install
+npm run dev
+```
+
+Create a production frontend bundle and serve it locally for preview:
+
+```bash
+npm run build
+npm run preview
+```
+
+The production bundle is written to `dist/`. The Vite development server proxies `/api` and `/socket.io` to the backend at `http://127.0.0.1:3000`. Start the backend separately with `npm start` and ensure Redis is available.
+
+The `typecheck` script runs TypeScript's compiler without emitting files:
+
+```bash
+npm run typecheck
+```
+
+The frontend build and typecheck scripts are now declared, but should be run in CI before treating the build as verified. Tailwind utility styles are currently loaded from the Tailwind CDN in `index.html`; a production hardening pass should replace this with a pinned local Tailwind build.
 
 ## HTTP API
 
